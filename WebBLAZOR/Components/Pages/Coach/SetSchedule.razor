@@ -1,0 +1,170 @@
+﻿@page "/coach/schedule/{OrderId:int}"
+@rendermode InteractiveServer
+@using DAL.DTOs
+@using BLL.Interfaces
+@inject IPlanScheduleService ScheduleService
+@inject NavigationManager NavManager
+
+<div class="container mt-4 mb-5">
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Đang tải dữ liệu...</p>
+        </div>
+    }
+    else if (!isOrderExist)
+    {
+        // ⛔ TRƯỜNG HỢP 1: ĐƠN HÀNG KHÔNG TỒN TẠI (Nhập ID bậy)
+        <div class="alert alert-danger text-center shadow p-4">
+            <h2 class="display-6 fw-bold text-danger">⛔ Lỗi: Không tìm thấy lịch</h2>
+            <p class="fs-5">Không tồn tại trong hệ thống.</p>
+            <button class="btn btn-secondary mt-3" @onclick="GoBack">
+                ⬅ Quay lại danh sách
+            </button>
+        </div>
+    }
+    else
+    {
+        // ✅ TRƯỜNG HỢP 2: ĐƠN HÀNG HỢP LỆ -> HIỆN GIAO DIỆN SOẠN LỊCH
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h3 class="text-primary fw-bold mb-0">📅 Soạn Lịch Trình</h3>
+                <span class="badge bg-info text-dark">Đơn hàng #@OrderId</span>
+            </div>
+            
+            <button class="btn btn-success btn-lg shadow" @onclick="HandleSave" disabled="@isSaving">
+                @if (isSaving)
+                {
+                    <span class="spinner-border spinner-border-sm"></span> <span> Đang lưu...</span>
+                }
+                else
+                {
+                    <span>💾 Lưu Thay Đổi</span>
+                }
+            </button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger alert-dismissible fade show">
+                @errorMessage
+                <button type="button" class="btn-close" @onclick="() => errorMessage = null"></button>
+            </div>
+        }
+
+        @foreach (var day in ListDays)
+        {
+            <div class="card mb-4 border-primary shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="m-0 fw-bold">@day</h5>
+                </div>
+                <div class="card-body bg-light">
+                    <div class="row">
+                        @foreach (var session in ListSessions)
+                        {
+                            var item = GetOrCreateItem(day, session);
+                            <div class="col-md-3 mb-3">
+                                <label class="fw-bold text-secondary mb-1">@session</label>
+                                <textarea @bind="item.Activity" 
+                                          class="form-control" 
+                                          rows="3" 
+                                          placeholder="Nhập nội dung..."></textarea>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="text-end mb-5">
+            <button class="btn btn-success btn-lg shadow" @onclick="HandleSave" disabled="@isSaving">
+                💾 Lưu Thay Đổi
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int OrderId { get; set; }
+
+    // Dữ liệu tĩnh
+    private List<string> ListDays = new() { "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ Nhật" };
+    private List<string> ListSessions = new() { "Sáng", "Chiều", "Tối", "Dinh Dưỡng/Ăn" };
+
+    // Dữ liệu động
+    private List<PlanScheduleDTO> scheduleList = new();
+    
+    // Trạng thái màn hình
+    private bool isLoading = true;    // Đang load?
+    private bool isOrderExist = false; // Order có thật không?
+    private bool isSaving = false;    // Đang lưu?
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // BƯỚC 1: Kiểm tra Order có tồn tại không trước!
+            isOrderExist = await ScheduleService.CheckOrderExists(OrderId);
+
+            if (isOrderExist)
+            {
+                // Nếu có thì mới tải lịch
+                scheduleList = await ScheduleService.GetScheduleByOrderAsync(OrderId);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Lỗi hệ thống: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false; // Tắt màn hình chờ
+        }
+    }
+
+    private PlanScheduleDTO GetOrCreateItem(string day, string session)
+    {
+        var existItem = scheduleList.FirstOrDefault(x => x.DayOfWeek == day && x.Session == session);
+        if (existItem == null)
+        {
+            existItem = new PlanScheduleDTO 
+            { 
+                OrderId = OrderId, 
+                DayOfWeek = day,    
+                Session = session,  
+                Activity = ""       
+            };
+            scheduleList.Add(existItem);
+        }
+        return existItem;
+    }
+
+    private async Task HandleSave()
+    {
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            var dataToSend = scheduleList.Where(x => !string.IsNullOrWhiteSpace(x.Activity)).ToList();
+            
+            await ScheduleService.SaveScheduleAsync(OrderId, dataToSend);
+            
+            // Reload nhẹ để đồng bộ
+            NavManager.NavigateTo($"/coach/schedule/{OrderId}", forceLoad: true);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Lỗi khi lưu: " + ex.Message;
+            isSaving = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        // Điều hướng về trang danh sách đơn hàng (sửa lại link cho đúng trang của bạn)
+        NavManager.NavigateTo("/coach/orders"); 
+    }
+}

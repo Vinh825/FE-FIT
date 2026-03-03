@@ -1,0 +1,110 @@
+﻿@page "/trainee/schedule/{OrderId:int}"
+@using DAL.DTOs
+@using BLL.Interfaces
+@inject IPlanScheduleService ScheduleService
+@inject NavigationManager NavManager
+
+<div class="container mt-4 mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="text-primary fw-bold mb-0">🗓️ Lịch Tập & Dinh Dưỡng Của Bạn</h3>
+            <span class="badge bg-info text-dark">Đơn hàng #@OrderId</span>
+        </div>
+        <button class="btn btn-outline-secondary" @onclick="GoBack">
+            ⬅ Quay lại
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2 text-muted">Đang tải lịch trình của bạn...</p>
+        </div>
+    }
+    else if (scheduleList.Count == 0)
+    {
+        <div class="alert alert-warning text-center shadow-sm p-4">
+            <h4>⏳ Coach chưa lên lịch cho bạn!</h4>
+            <p class="mb-0">Vui lòng chờ HLV của bạn soạn giáo án nhé. Hãy quay lại kiểm tra sau.</p>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var day in ListDays)
+            {
+                <div class="col-12 mb-4">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-header bg-primary text-white d-flex align-items-center">
+                            <h5 class="m-0 fw-bold">📅 @day</h5>
+                        </div>
+                        <div class="card-body bg-light p-3">
+                            <div class="row">
+                                @foreach (var session in ListSessions)
+                                {
+                                    // Tìm xem ngày này, buổi này Coach có giao bài không
+                                    var item = scheduleList.FirstOrDefault(x => x.DayOfWeek == day && x.Session == session);
+
+                                    <div class="col-md-3 mb-3 mb-md-0">
+                                        <div class="bg-white p-3 rounded border h-100 shadow-sm">
+                                            @{
+                                                // Đổi màu title tùy theo buổi (Lịch ăn hay Lịch tập)
+                                                string titleColor = session.Contains("Dinh Dưỡng") ? "text-success" : "text-primary";
+                                            }
+                                            <label class="fw-bold @titleColor small text-uppercase mb-2">@session</label>
+
+                                            <div class="content-box">
+                                                @if (item != null && !string.IsNullOrWhiteSpace(item.Activity))
+                                                {
+                                                    // Nếu có chữ, hiển thị text. Dùng "white-space: pre-wrap" để giữ nguyên dấu xuống dòng của Coach
+                                                    <p class="mb-0 text-dark" style="white-space: pre-wrap; font-size: 0.95rem;">@item.Activity</p>
+                                                }
+                                                else
+                                                {
+                                                    // Nếu trống, hiện chữ "Nghỉ ngơi" màu xám mờ
+                                                    <p class="mb-0 text-muted fst-italic" style="font-size: 0.9rem;">Nghỉ ngơi / Tự do</p>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int OrderId { get; set; }
+
+    // Đồng bộ danh sách ngày/buổi giống hệt bên trang của Coach
+    private List<string> ListDays = new() { "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ Nhật" };
+    private List<string> ListSessions = new() { "Sáng", "Chiều", "Tối", "Dinh Dưỡng/Ăn" };
+
+    private List<PlanScheduleDTO> scheduleList = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Tái sử dụng Service đã viết trước đó
+            scheduleList = await ScheduleService.GetScheduleByOrderAsync(OrderId);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        // Chuyển về trang danh sách gói đã mua của học viên
+        // Bạn có thể đổi lại link này cho đúng với dự án của bạn
+        NavManager.NavigateTo("/trainee/my-orders");
+    }
+}

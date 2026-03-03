@@ -1,0 +1,111 @@
+﻿@page "/coach/orders/{CoachId:int}"
+@rendermode InteractiveServer
+@using DAL.DTOs
+@using BLL.Interfaces
+@inject IOrderService OrderService
+@inject NavigationManager NavManager
+@inject IJSRuntime JSRuntime
+
+<div class="container mt-4">
+    <h3 class="text-primary mb-4 fw-bold">💰 Quản Lý Đơn Mua Gói</h3>
+
+    <div class="card shadow border-0">
+        <div class="card-body">
+            @if (orders.Count == 0)
+            {
+                <div class="text-center py-5 text-muted">
+                    <p>Hiện chưa có học viên nào mua gói của bạn.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Mã Đơn</th>
+                                <th>Học Viên</th>
+                                <th>Gói Tập</th>
+                                <th>Giá Tiền</th>
+                                <th>Trạng Thái TT</th>
+                                <th>Hành Động</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in orders)
+                            {
+                                <tr>
+                                    <td>#@item.OrderId</td>
+                                    <td class="fw-bold">@item.TraineeName</td>
+                                    <td>@item.PlanTitle</td>
+                                    <td class="text-success fw-bold">@item.Price.ToString("N0") đ</td>
+
+                                    <td>
+                                        @if (item.PaymentStatus == "Paid")
+                                        {
+                                            <span class="badge bg-success">✅ Đã Thanh Toán</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark">⏳ Chờ Thanh Toán</span>
+                                        }
+                                    </td>
+
+                                    <td>
+                                        @if (item.PaymentStatus != "Paid")
+                                        {
+                                            <button class="btn btn-sm btn-primary shadow-sm"
+                                                    @onclick="() => ConfirmPayment(item.OrderId)">
+                                                💵 Xác nhận đã nhận tiền
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-sm btn-outline-info"
+                                                    @onclick="() => GoToSchedule(item.OrderId)">
+                                                📅 Soạn Lịch
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int CoachId { get; set; }
+    private List<CoachOrderDTO> orders = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        orders = await OrderService.GetCoachOrdersAsync(CoachId);
+    }
+
+    private async Task ConfirmPayment(int orderId)
+    {
+        // Hỏi lại cho chắc trước khi xác nhận
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Bạn đã kiểm tra tài khoản ngân hàng chưa? Bạn có chắc muốn xác nhận đơn này?");
+
+        if (confirmed)
+        {
+            await OrderService.ConfirmPaymentAsync(orderId);
+            await LoadData(); // Load lại để thấy trạng thái chuyển sang Xanh (Paid)
+        }
+    }
+
+    private void GoToSchedule(int orderId)
+    {
+        // Chuyển sang trang soạn lịch bạn đã làm trước đó
+        NavManager.NavigateTo($"/coach/schedule/{orderId}");
+    }
+}

@@ -1,0 +1,172 @@
+﻿@page "/coach/plans/{CoachId:int}"
+@rendermode InteractiveServer
+@using DAL.DTOs
+@using BLL.Interfaces
+@inject ITrainingPlanService PlanService
+@inject NavigationManager NavManager
+
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-md-4 mb-4">
+            <div class="card shadow border-primary">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">
+                        @(isEditMode ? "✏️ Cập Nhật Gói" : "➕ Tạo Gói Mới")
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <EditForm Model="currentPlan" OnValidSubmit="HandleSubmit">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger" />
+
+                        <div class="mb-3">
+                            <label>Tên gói tập:</label>
+                            <InputText @bind-Value="currentPlan.Title" class="form-control" placeholder="Vd: Giảm cân 30 ngày..." />
+                        </div>
+
+                        <div class="mb-3">
+                            <label>Loại gói:</label>
+                            <InputSelect @bind-Value="currentPlan.PlanType" class="form-select">
+                                <option value="Giảm cân">Giảm cân</option>
+                                <option value="Tăng cơ">Tăng cơ</option>
+                                <option value="Yoga/Relax">Yoga/Relax</option>
+                                <option value="Kèm 1-1">Kèm 1-1</option>
+                            </InputSelect>
+                        </div>
+
+                        <div class="mb-3">
+                            <label>Giá (VNĐ):</label>
+                            <InputNumber @bind-Value="currentPlan.Price" class="form-control" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label>Mô tả chi tiết:</label>
+                            <InputTextArea @bind-Value="currentPlan.Description" class="form-control" rows="3" />
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100 mb-2">
+                            @(isEditMode ? "Lưu Thay Đổi" : "Tạo Gói Ngay")
+                        </button>
+
+                        @if (isEditMode)
+                        {
+                            <button type="button" class="btn btn-secondary w-100" @onclick="ResetForm">Hủy / Thêm mới</button>
+                        }
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0 text-primary fw-bold">📋 Danh Sách Gói Của Tôi</h5>
+                </div>
+                <div class="card-body">
+                    @if (plans.Count == 0)
+                    {
+                        <p class="text-muted text-center py-4">Chưa có gói tập nào. Hãy tạo gói đầu tiên bên trái nhé!</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Tên Gói</th>
+                                        <th>Loại</th>
+                                        <th>Giá</th>
+                                        <th class="text-end">Hành động</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var p in plans)
+                                    {
+                                        <tr>
+                                            <td class="fw-bold">@p.Title</td>
+                                            <td><span class="badge bg-info text-dark">@p.PlanType</span></td>
+                                            <td class="text-success fw-bold">@p.Price.ToString("N0") đ</td>
+                                            <td class="text-end">
+                                                <button class="btn btn-sm btn-warning me-1" @onclick="() => EditItem(p)">Sửa</button>
+                                                <button class="btn btn-sm btn-danger" @onclick="() => DeleteItem(p.PlanId)">Xóa</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int CoachId { get; set; }
+
+    private List<TrainingPlanDTO> plans = new();
+    private TrainingPlanDTO currentPlan = new();
+    private bool isEditMode = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+        // Gán CoachId mặc định cho form tạo mới
+        currentPlan.CoachId = CoachId;
+    }
+
+    private async Task LoadData()
+    {
+        plans = await PlanService.GetPlansByCoachAsync(CoachId);
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (isEditMode)
+        {
+            await PlanService.UpdatePlanAsync(currentPlan);
+        }
+        else
+        {
+            currentPlan.CoachId = CoachId; // Đảm bảo ID đúng
+            await PlanService.CreatePlanAsync(currentPlan);
+        }
+
+        await LoadData(); // Load lại danh sách
+        ResetForm();      // Xóa trắng form
+    }
+
+    private void EditItem(TrainingPlanDTO item)
+    {
+        // Copy dữ liệu sang form để sửa (tránh sửa trực tiếp vào list khi chưa lưu)
+        currentPlan = new TrainingPlanDTO
+        {
+            PlanId = item.PlanId,
+            CoachId = item.CoachId,
+            Title = item.Title,
+            Description = item.Description,
+            Price = item.Price,
+            PlanType = item.PlanType
+        };
+        isEditMode = true;
+    }
+
+    private async Task DeleteItem(int id)
+    {
+        bool confirm = await JSRuntime.InvokeAsync<bool>("confirm", "Bạn có chắc muốn xóa gói này không?");
+        if (confirm)
+        {
+            await PlanService.DeletePlanAsync(id);
+            await LoadData();
+            if (currentPlan.PlanId == id) ResetForm();
+        }
+    }
+
+    private void ResetForm()
+    {
+        currentPlan = new TrainingPlanDTO { CoachId = CoachId, PlanType = "Giảm cân" };
+        isEditMode = false;
+    }
+}
+@inject IJSRuntime JSRuntime
